@@ -12,9 +12,12 @@ dog: $(OBJ)
 %.o: %.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
+test: dog
+	python3 tests/test_ui.py
+
 clean:
 	rm -f $(OBJ) $(DEPS) dog
 
-.PHONY: clean
+.PHONY: test clean
 
 -include $(DEPS)
