@@ -428,7 +428,14 @@ std::vector<std::string> Ui::render_item(int kind, const std::string& raw, int w
           if (num.size() < 3) num = std::string(3 - num.size(), ' ') + num;
           gutter = "\x1b[2m" + num + "\x1b[0m ";
         }
-        lines.push_back("  " + gutter + c + prefix + " " + text + "\x1b[0m");
+        // Prefix is 8 columns; wrap the text and re-indent continuation rows.
+        const int pre_w = 8;
+        std::string pre = "  " + gutter + c + prefix + " ";
+        int budget = width - pre_w - 1;  // 1-col guard (see kind 0/1)
+        if (budget < 4) budget = 4;
+        auto w = wrap_plain(text, budget);
+        for (size_t i = 0; i < w.size(); i++)
+          lines.push_back((i == 0 ? pre : std::string((size_t)pre_w, ' ') + c) + w[i] + "\x1b[0m");
       };
       if (tool_name == "write_file") {
         std::string content = j.value("content", "");
