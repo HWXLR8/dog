@@ -14,7 +14,7 @@ namespace dog {
 
 namespace {
 
-const char* kSpinner[10] = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
+const char* kSpinner[7] = {"▰▱▱▱▱", "▰▰▱▱▱", "▱▰▰▱▱", "▱▱▰▰▱", "▱▱▱▰▰", "▱▱▱▱▰", "▱▱▱▱▱"};
 
 // Human-readable byte count: "47031" -> "46.0 KB".
 std::string fmt_bytes(size_t n) {
@@ -130,29 +130,33 @@ std::vector<std::string> wrap_plain(const std::string& text, int width) {
   return out;
 }
 
-std::string token_line(bool ansi, long in, long out, long s_in, long s_out,
-                       long ctx_used, long ctx_window) {
-  auto k = [](long n) {
-    if (n < 1000) return render::fmt_int(n);
-    long r = (n + 500) / 1000;  // round to the nearest 1K
-    return std::to_string(r) + "K";
-  };
-  std::string num = "\xe2\x86\x91 " + k(in) + "  \xe2\x86\x93 " + k(out);
-  std::string sess = "\xe2\x86\x91 " + k(s_in) + "  \xe2\x86\x93 " + k(s_out);
-  std::string ctx;
+std::string fmt_tok(long n) {
+  if (n < 1000) return render::fmt_int(n);
+  long r = (n + 500) / 1000;  // round to the nearest 1K
+  return std::to_string(r) + "K";
+}
+
+std::string token_line(bool ansi, const std::string& model, const std::string& host,
+                       long in, long out, long s_in, long s_out, long ctx_used,
+                       long ctx_window, bool include_turn) {
+  auto k = [](long n) { return fmt_tok(n); };
+  std::string sep = " \xc2\xb7 ";
+  std::vector<std::string> parts;
+  if (!model.empty()) parts.push_back(model);
+  if (!host.empty()) parts.push_back(host);
+  if (include_turn) parts.push_back("\xe2\xac\x86 " + k(in) + " \xe2\xac\x87 " + k(out));
+  parts.push_back("\xe2\xac\x86 " + k(s_in) + " \xe2\xac\x87 " + k(s_out));
   if (ctx_window > 0 && ctx_used > 0) {
     long pct = (long)((double)ctx_used / (double)ctx_window * 100.0);
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
-    ctx = "\x1b[38;5;245mctx " + k(ctx_used) + "/" + k(ctx_window) + " " +
-          std::to_string(pct) + "%\x1b[0m";
+    parts.push_back(k(ctx_used) + "/" + k(ctx_window) + " " + std::to_string(pct) + "%");
   }
-  if (ctx.empty()) {
-    if (!ansi) return "  " + num + "   \xc2\xb7   " + sess;
-    return "\x1b[2m  " + num + "   \xc2\xb7   " + sess + "\x1b[0m";
-  }
-  if (!ansi) return "  " + num + "   \xc2\xb7   " + sess + "   \xc2\xb7   " + render::strip_ansi(ctx);
-  return "\x1b[2m  " + num + "   \xc2\xb7   " + sess + "   \xc2\xb7   " + ctx + "\x1b[0m";
+  std::string body;
+  for (size_t i = 0; i < parts.size(); i++)
+    body += (i ? sep : "") + parts[i];
+  if (!ansi) return "  " + body;
+  return "\x1b[2m  " + body + "\x1b[0m";
 }
 
 // Column-hard-wrap that preserves EVERY character (runs and trailing spaces) and
@@ -178,8 +182,15 @@ std::vector<std::string> wrap_input(const std::string& text, int width) {
   return out;
 }
 
+std::string elapsed_str(long ms) {
+  long s = ms / 1000;
+  if (s < 60) return std::to_string(s) + "s";
+  if (s < 3600) return std::to_string(s / 60) + "m " + std::to_string(s % 60) + "s";
+  return std::to_string(s / 3600) + "h " + std::to_string((s % 3600) / 60) + "m";
+}
+
 std::string spinner_thinking(const std::string& reasoning, long ms, int cols) {
-  size_t f = (((ms / 80) % 10) + 10) % 10;
+  size_t f = (ms / 80) % 7;
   int budget = cols - 14;
   if (budget < 8) budget = 8;
   std::string t = render::utf8_tail(dog::util::trim(reasoning), budget);
@@ -193,13 +204,6 @@ std::string spinner_thinking(const std::string& reasoning, long ms, int cols) {
 Ui::Ui(const Config& cfg, bool interactive) : cfg_(cfg), interactive_(interactive) {
   if (interactive_) {
     start_screen();
-    header_raw_ = "dog   " + cfg_.model + "   " + cfg_.base_url;
-    int C = term_cols();
-    Item h;
-    h.kind = 3;
-    h.raw = header_raw_;
-    h.lines = render_item(3, header_raw_, C);
-    items_.push_back(std::move(h));
     redraw();
     // Start the timer-driven spinner only after initial setup so it never races
     // the constructor's first redraw.
@@ -526,12 +530,20 @@ std::vector<std::string> Ui::render_item(int kind, const std::string& raw, int w
 
 std::vector<std::string> Ui::content_lines() const {
   int C = term_cols();
+  auto visible = [&](size_t i) { return !(items_[i].is_summary && !show_summary_); };
+  auto next_visible = [&](size_t i) {
+    size_t j = i + 1;
+    while (j < items_.size() && !visible(j)) j++;
+    return (j < items_.size()) ? j : (size_t)-1;
+  };
   std::vector<std::string> out;
   for (size_t i = 0; i < items_.size(); i++) {
-    for (auto& l : items_[i].lines) out.push_back(l);
-    // Answered questions (kind 7) group together: one block, no blank between them.
-    bool group = i + 1 < items_.size() && items_[i].kind == 7 && items_[i + 1].kind == 7;
-    if (!group && (i + 1 < items_.size() || reasoning_active_ || !live_.empty())) out.push_back("");
+    if (!visible(i)) continue;
+    const auto& it = items_[i];
+    for (auto& l : it.lines) out.push_back(l);
+    size_t j = next_visible(i);
+    bool group = j != (size_t)-1 && items_[i].kind == 7 && items_[j].kind == 7;
+    if (!group && (j != (size_t)-1 || reasoning_active_ || !live_.empty())) out.push_back("");
   }
   if (reasoning_active_ && !reasoning_.empty()) {
     for (auto& l : render_item(4, reasoning_, C)) out.push_back(l);
@@ -559,21 +571,25 @@ std::string Ui::status_string() const {
     left = status_override_;  // explicit transient status (e.g. compaction) wins
   } else if (working_) {
     long el = std::chrono::duration_cast<std::chrono::milliseconds>(
-                   std::chrono::steady_clock::now() - think_start_)
+                   std::chrono::steady_clock::now() - turn_start_)
                    .count();
-    size_t f = (((el / 80) % 10) + 10) % 10;
-    left = std::string(kSpinner[f]);
+    size_t f = (el / 80) % 7;
+    left = std::string(kSpinner[f]) + "  " + elapsed_str(el);
+    // Per-turn tokens, shown beside the timer while a turn is in flight.
+    long in_show = turn_in_;
+    long out_show = turn_out_ + live_out_est_;
+    if (in_show > 0 || out_show > 0)
+      left += " \xc2\xb7 \xe2\xac\x86 " + fmt_tok(in_show) + " \xe2\xac\x87 " + fmt_tok(out_show);
   }
   return left;
 }
 
 std::string Ui::token_line_str() const {
-  // Per-turn numbers = everything since the last user prompt (all rounds), plus
-  // the in-progress round's live output estimate (reasoning + streamed text).
-  long in_show = turn_in_;
-  long out_show = turn_out_ + live_out_est_;
+  // Interactive bottom bar: session totals + ctx only. Per-turn numbers live
+  // beside the spinner status line while a turn is in flight.
   long s_out = session_out_ + live_out_est_;
-  return token_line(true, in_show, out_show, session_in_, s_out, ctx_used_, cfg_.context_window);
+  return token_line(true, cfg_.model, cfg_.base_url, 0, 0, session_in_, s_out,
+                    ctx_used_, cfg_.context_window, false);
 }
 
 void Ui::redraw() {
@@ -742,6 +758,8 @@ void Ui::redraw() {
 
 void Ui::on_model_start() {
   std::lock_guard<std::mutex> lk(draw_mu_);
+  if (!working_)  // first round of a new turn: start the turn clock
+    turn_start_ = std::chrono::steady_clock::now();
   working_ = true;
   answer_started_ = false;
   live_out_est_ = 0;
@@ -821,6 +839,24 @@ void Ui::on_round_end() {
 void Ui::on_turn_end() {
   std::lock_guard<std::mutex> lk(draw_mu_);
   working_ = false;
+  // Record the turn's elapsed time + token totals in the transcript, under the answer.
+  if (turn_in_ + turn_out_ > 0) {
+    long el = std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now() - turn_start_)
+                   .count();
+    std::string raw = elapsed_str(el) + " \xc2\xb7 \xe2\xac\x86 " + fmt_tok(turn_in_) +
+                      " \xe2\xac\x87 " + fmt_tok(turn_out_);
+    int C = term_cols();
+    Item it;
+    it.kind = 3;
+    it.is_summary = true;
+    it.raw = raw;
+    it.lines = render_item(3, raw, C);
+    items_.push_back(std::move(it));
+    turn_in_ = 0;
+    turn_out_ = 0;
+    live_out_est_ = 0;
+  }
   if (interactive_) redraw();
 }
 
@@ -884,8 +920,8 @@ void Ui::on_usage(long in, long out, long total) {
   if (interactive_) {
     redraw();
   } else {
-    std::cout << token_line(is_tty_out(), turn_in_, turn_out_, session_in_, session_out_,
-                            ctx_used_, cfg_.context_window)
+    std::cout << token_line(is_tty_out(), "", "", turn_in_, turn_out_, session_in_,
+                            session_out_, ctx_used_, cfg_.context_window, true)
               << "\n";
     std::cout.flush();
   }
@@ -1297,12 +1333,6 @@ void Ui::clear_transcript() {
   items_.clear();
   scroll_offset_ = 0;
   ctx_used_ = 0;
-  int C = term_cols();
-  Item h;
-  h.kind = 3;
-  h.raw = header_raw_;
-  h.lines = render_item(3, header_raw_, C);
-  items_.push_back(std::move(h));
   if (interactive_) redraw();
 }
 
@@ -1452,8 +1482,9 @@ bool Ui::apply_edit_key(int c) {
   } else if (c == 0x0c) {  // Ctrl-L: snap back to the bottom of the transcript
     scroll_offset_ = 0;
     return true;
-  } else if (c == 0x0f) {  // Ctrl-O: toggle thinking visibility
+  } else if (c == 0x0f) {  // Ctrl-O: toggle thinking + per-turn summary visibility
     show_reasoning_ = !show_reasoning_;
+    show_summary_ = !show_summary_;
     int C = term_cols();
     for (auto& it : items_)
       if (it.kind == 4) it.lines = render_item(4, it.raw, C);
@@ -1713,7 +1744,7 @@ Ui::PollResult Ui::poll_input() {
 
 void Ui::spinner_loop() {
   while (spin_run_.load()) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    std::this_thread::sleep_for(std::chrono::milliseconds(16));
     std::lock_guard<std::mutex> lk(draw_mu_);
     redraw();
   }

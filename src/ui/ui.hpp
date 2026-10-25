@@ -114,6 +114,7 @@ private:
     int kind = 0;  // 0 user, 1 assistant, 2 tool, 3 system
     std::string raw;
     std::vector<std::string> lines;
+    bool is_summary = false;  // per-turn summary line; gated by show_summary_
   };
 
   Config cfg_;
@@ -121,7 +122,6 @@ private:
   bool alt_ = false;
   bool raw_active_ = false;
   std::vector<Item> items_;
-  std::string header_raw_;
 
   // Live assistant message being streamed.
   std::string live_;
@@ -142,6 +142,7 @@ private:
   long turn_in_ = 0, turn_out_ = 0;  // sum of all model rounds since the last user prompt
   long live_out_est_ = 0;            // in-progress round's streamed output estimate (resets each round)
   long ctx_used_ = 0;                // tokens in the most recent request (last round's prompt_tokens)
+  std::chrono::steady_clock::time_point turn_start_;  // start of the current turn (all rounds)
   std::string status_override_;
 
   // Input box.
@@ -184,6 +185,7 @@ private:
   // Scroll. 0 = at bottom (auto-follow). Positive = scrolled up N lines.
   int scroll_offset_ = 0;
   bool show_reasoning_ = false;
+  bool show_summary_ = false;  // per-turn summary line; off by default, toggle with Ctrl-O
 
   // One-shot (non-interactive) thinking line.
   bool one_shot_line_ = false;
