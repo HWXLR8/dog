@@ -94,6 +94,9 @@ std::vector<std::string> wrap_plain(const std::string& text, int width) {
       continue;
     }
     size_t j = i;
+    // Preserve line-start indentation by attaching it to the first token.
+    if ((i == 0 || text[i - 1] == '\n') && text[i] == ' ')
+      while (j < text.size() && text[j] == ' ') j++;
     while (j < text.size() && text[j] != ' ' && text[j] != '\n') j++;
     std::string word = text.substr(i, j - i);
     int ww = (int)word.size();
