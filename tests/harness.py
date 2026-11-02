@@ -211,6 +211,11 @@ class DogHarness:
 
         self.process = pid
         os.set_blocking(self._fd, False)
+        try:
+            import fcntl, termios, struct
+            fcntl.ioctl(self._fd, termios.TIOCSWINSZ, struct.pack("HHHH", self.rows, self.cols, 0, 0))
+        except OSError:
+            pass
 
         self.screen = pyte.Screen(self.cols, self.rows)
         self._stream = pyte.Stream(self.screen)

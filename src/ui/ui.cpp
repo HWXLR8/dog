@@ -16,14 +16,15 @@ namespace {
 
 const char* kSpinner[7] = {"▰▱▱▱▱", "▰▰▱▱▱", "▱▰▰▱▱", "▱▱▰▰▱", "▱▱▱▰▰", "▱▱▱▱▰", "▱▱▱▱▱"};
 
-// Human-readable byte count: "47031" -> "46.0 KB".
+// Human-readable byte count: "47031" -> "47.0 KB".
 std::string fmt_bytes(size_t n) {
+  auto one = [&](double v) {
+    long t = (long)(v * 10 + 0.5);
+    return std::to_string(t / 10) + "." + std::to_string(t % 10);
+  };
   if (n < 1000) return std::to_string(n) + " B";
-  if (n < 1000000)
-    return std::to_string((n * 10 + 50000) / 100000) +
-           "." + std::to_string((n * 10 % 100000) / 10000) + " KB";
-  return std::to_string((n * 10 + 500000) / 1000000) +
-         "." + std::to_string((n * 10 % 1000000) / 100000) + " MB";
+  if (n < 1000000) return one(n / 1000.0) + " KB";
+  return one(n / 1000000.0) + " MB";
 }
 
 bool is_tty_out() { return ::isatty(STDOUT_FILENO) != 0; }
@@ -329,7 +330,7 @@ void Ui::end_screen() {
   spin_run_ = false;
   if (spin_.joinable()) spin_.join();
   set_raw(false);
-  std::cout << "\x1b[0m\x1b[?25h\x1b[?1006l\x1b[?1049l\n";
+  std::cout << "\x1b[0m\x1b[?25h\x1b[?2004l\x1b[?1006l\x1b[?1049l\n";
   std::cout.flush();
   alt_ = false;
 }
@@ -435,9 +436,8 @@ std::vector<std::string> Ui::render_item(int kind, const std::string& raw, int w
           if (num.size() < 3) num = std::string(3 - num.size(), ' ') + num;
           gutter = "\x1b[2m" + num + "\x1b[0m ";
         }
-        // Prefix is 8 columns; wrap the text and re-indent continuation rows.
-        const int pre_w = 8;
         std::string pre = "  " + gutter + c + prefix + " ";
+        int pre_w = render::display_width(render::strip_ansi(pre));
         int budget = width - pre_w - 1;  // 1-col guard (see kind 0/1)
         if (budget < 4) budget = 4;
         auto w = wrap_plain(text, budget);
@@ -467,25 +467,18 @@ std::vector<std::string> Ui::render_item(int kind, const std::string& raw, int w
           base_ln = std::atoi(ln_str.c_str());
         }
         size_t max_show = 20;
-        size_t shown = 0;
-        for (size_t i = 0; i < old_lines.size(); i++) {
-          if (shown >= max_show) break;
+        size_t old_shown = std::min(old_lines.size(), max_show);
+        for (size_t i = 0; i < old_shown; i++)
           add_line(kRed, "-", old_lines[i], base_ln + (int)i);
-          shown++;
-        }
-        if (old_lines.size() > max_show) {
-          long rem = (long)old_lines.size() - (long)std::min(old_lines.size(), max_show);
-          lines.push_back("  \x1b[2m\x1b[38;5;245m... -" + std::to_string(rem) + " more\x1b[0m");
-        }
-        for (size_t i = 0; i < new_lines2.size(); i++) {
-          if (shown >= max_show) break;
+        if (old_lines.size() > old_shown)
+          lines.push_back("  \x1b[2m\x1b[38;5;245m... -" +
+                          std::to_string((long)old_lines.size() - (long)old_shown) + " more\x1b[0m");
+        size_t new_shown = std::min(new_lines2.size(), max_show);
+        for (size_t i = 0; i < new_shown; i++)
           add_line(kGreen, "+", new_lines2[i], base_ln + (int)i);
-          shown++;
-        }
-        if (new_lines2.size() > max_show - std::min(old_lines.size(), max_show)) {
-          long rem = (long)new_lines2.size() - (long)(max_show - std::min(old_lines.size(), max_show));
-          if (rem > 0) lines.push_back("  \x1b[2m\x1b[38;5;245m... +" + std::to_string(rem) + " more\x1b[0m");
-        }
+        if (new_lines2.size() > new_shown)
+          lines.push_back("  \x1b[2m\x1b[38;5;245m... +" +
+                          std::to_string((long)new_lines2.size() - (long)new_shown) + " more\x1b[0m");
       }
     } catch (...) {
       lines.push_back("  \x1b[2m" + tool_name + "\x1b[0m");
@@ -637,7 +630,7 @@ void Ui::redraw() {
   int tr_h;  // transcript rows 0..tr_h-1; row tr_h is the blank gap (box) / picker start
   if (box) {
     top_rule_row = R - 3 - nlines - has_attach;
-    if (top_rule_row < 1) top_rule_row = 1;
+    if (top_rule_row < 2) top_rule_row = 2;
     tr_h = top_rule_row - 1;
     if (tr_h < 0) tr_h = 0;
   } else {
@@ -645,6 +638,16 @@ void Ui::redraw() {
     int P = (int)plines.size();
     tr_h = R - 1 - P;  // picker occupies rows [tr_h, R-1); token line is row R-1
     if (tr_h < 0) tr_h = 0;
+  }
+
+  // Input rows between the rules; a taller buffer scrolls within them.
+  int in_vis = R - 3 - top_rule_row - has_attach;
+  if (in_vis < 1) in_vis = 1;
+  int in_top = 0;
+  if (box && nlines > in_vis) {
+    in_top = cur_line - in_vis + 1;
+    if (in_top > nlines - in_vis) in_top = nlines - in_vis;
+    if (in_top < 0) in_top = 0;
   }
 
   // Index of the transcript line drawn at row 0. It is negative when the
@@ -709,7 +712,7 @@ void Ui::redraw() {
         }
         line = "\x1b[38;5;208m" + a + "\x1b[0m";
       } else if (i > top_rule_row + has_attach && i < R - 2) {
-        int li = i - top_rule_row - 1 - has_attach;  // which input row this screen row holds
+        int li = in_top + i - top_rule_row - 1 - has_attach;
         if (li >= 0 && li < (int)in_lines.size())
           line = render_input_line(in_lines[li], li == 0 ? "> " : "  ", li == cur_line, 0);
       }
@@ -731,7 +734,8 @@ void Ui::redraw() {
   int hw_row, cursor_col;
   bool caret_shown;
   if (box) {
-    hw_row = top_rule_row + 2 + has_attach + cur_line;
+    hw_row = top_rule_row + 2 + has_attach + (cur_line - in_top);
+    if (hw_row > R - 2) hw_row = R - 2;
     // 1-indexed: 2-char prefix + prefix width + 1. Clamp to C so the caret at the
     // end of a full-width row stays on the last column instead of wrapping off-screen.
     cursor_col = 3 + cur_col;
@@ -967,7 +971,7 @@ bool Ui::confirm(const std::string& plan) {
     std::cout << "(non-interactive: plan auto-approved)\n";
     return true;
   }
-  std::lock_guard<std::mutex> lk(draw_mu_);
+  std::unique_lock<std::mutex> lk(draw_mu_);
   int C = term_cols();
   Item it;
   it.kind = 1;
@@ -984,7 +988,11 @@ bool Ui::confirm(const std::string& plan) {
   bool got = false;
   while (!got) {
     int c = 0;
-    if (!read_one_byte(&c)) break;
+    bool ok;
+    lk.unlock();  // let the spinner thread keep the screen alive while waiting
+    ok = read_one_byte(&c);
+    lk.lock();
+    if (!ok) break;
     if (c == 'y' || c == 'Y') {
       ch = 'y';
       got = true;
@@ -1110,9 +1118,13 @@ bool Ui::ask_key(int c) {
     return true;
   }
   if (submit_tab()) {
+    if (c == '\x1b') {
+      pick_finish(-1);
+      return true;
+    }
     if (c == '1' || c == '2') pick_sel_ = (size_t)(c - '1');
-    if (c == '\r' || c == '1' || c == '2') pick_finish(pick_sel_ == 0 ? 0 : -1);
-    return c != 0x1b;  // Esc still interrupts
+    if (c == '\r') pick_finish(pick_sel_ == 0 ? 0 : -1);
+    return true;
   }
   if (c == '\r') {
     if (pick_multi_ && pick_sel_ < pick_opts_.size())
@@ -1264,12 +1276,21 @@ void Ui::pick_lines(std::vector<std::string>& out, int C) {
     }
   }
   out.push_back("");
-  std::string help = asking_
-                         ? (on_own_row()
-                                ? "Type your answer \xc2\xb7 Enter to select \xc2\xb7 Ctrl-C to cancel"
-                                : "Enter to select \xc2\xb7 Tab/Arrows to navigate \xc2\xb7 Ctrl-C to cancel")
-                         : "Enter to select \xc2\xb7 Ctrl-C to cancel";
-  out.push_back(clip("\x1b[38;5;245m" + help));
+  bool hint_live = !hint_.empty() &&
+                   std::chrono::steady_clock::now() < hint_until_;
+  if (!hint_live) hint_.clear();
+  std::string help;
+  if (hint_live) {
+    help = "\x1b[38;5;220m" + hint_;
+  } else {
+    std::string plain = asking_
+                            ? (on_own_row()
+                                   ? "Type your answer \xc2\xb7 Enter to select \xc2\xb7 Ctrl-C to cancel"
+                                   : "Enter to select \xc2\xb7 Tab/Arrows to navigate \xc2\xb7 Ctrl-C to cancel")
+                            : "Enter to select \xc2\xb7 Ctrl-C to cancel";
+    help = "\x1b[38;5;245m" + plain;
+  }
+  out.push_back(clip(help));
 }
 
 std::vector<std::string> Ui::ask(const std::vector<Question>& qs) {
@@ -1453,6 +1474,7 @@ bool Ui::apply_edit_key(int c) {
     }
     return true;
   } else if (c == 0x15) {  // Ctrl-U: kill to start of line
+    kill_ring_ = input_.substr(0, cursor_);
     input_.erase(0, cursor_);
     cursor_ = 0;
     return true;
@@ -1507,6 +1529,13 @@ bool Ui::apply_edit_key(int c) {
 }
 
 bool Ui::history_nav(int dir) {
+  // Recall keeps the caret column: clamp the current offset into the recalled line.
+  auto recall = [&](const std::string& s) {
+    input_ = s;
+    cursor_ = std::min(cursor_, input_.size());
+    while (cursor_ > 0 && (static_cast<unsigned char>(input_[cursor_]) & 0xC0) == 0x80)
+      cursor_--;
+  };
   if (dir < 0) {  // Up: go older (toward newest first). Start from current buffer.
     if (history_.empty()) return false;
     if (hist_idx_ == -1) {  // begin navigating: save the free buffer
@@ -1517,22 +1546,19 @@ bool Ui::history_nav(int dir) {
     } else {
       return false;  // already at the newest
     }
-    input_ = history_[hist_idx_];
-    cursor_ = input_.size();
+    recall(history_[hist_idx_]);
     return true;
   }
   // Down: go newer (toward current/freest).
   if (hist_idx_ == -1) return false;  // already editing freely
   if (hist_idx_ < (int)history_.size() - 1) {
     hist_idx_++;
-    input_ = history_[hist_idx_];
-    cursor_ = input_.size();
+    recall(history_[hist_idx_]);
     return true;
   }
   // Past the newest: restore the free buffer and stop navigating.
   hist_idx_ = -1;
-  input_ = suspended_input_;
-  cursor_ = input_.size();
+  recall(suspended_input_);
   suspended_input_.clear();
   return true;
 }
@@ -1566,6 +1592,13 @@ bool Ui::apply_esc_bytes() {
   bool changed = false;
   auto scroll_up = [&]() { scroll_offset_++; changed = true; };
   auto scroll_down = [&]() { scroll_offset_--; if (scroll_offset_ < 0) scroll_offset_ = 0; changed = true; };
+  auto page = [&]() { int p = term_rows() - 4; return p < 1 ? 1 : p; };
+  auto page_up = [&]() { scroll_offset_ += page(); changed = true; };
+  auto page_down = [&]() {
+    scroll_offset_ -= page();
+    if (scroll_offset_ < 0) scroll_offset_ = 0;
+    changed = true;
+  };
   auto fwd = [&]() { if (cursor_ < input_.size()) { cursor_ = rune_after(input_, cursor_); changed = true; } };
   auto back = [&]() { if (cursor_ > 0) { cursor_ = rune_before(input_, cursor_); changed = true; } };
   int i = 0;
@@ -1629,14 +1662,27 @@ bool Ui::apply_esc_bytes() {
       else if (p == 'C') fwd();
       else if (p == 'H') { if (cursor_ != 0) { cursor_ = 0; changed = true; } }
       else if (p == 'F') { if (cursor_ != input_.size()) { cursor_ = input_.size(); changed = true; } }
-      else if (p == '5') scroll_up();
-      else if (p == '6') scroll_down();
-      else if (p >= '0' && p <= '9') {
+      else if (p == '5') page_up();
+      else if (p == '6') page_down();
+      else if (p == 'Z') {  // Shift+Tab: previous tab
+        if (asking_ && ask_idx_ > 0) ask_show(ask_idx_ - 1);
+        changed = true;
+      } else if (p >= '0' && p <= '9') {
         int num = p - '0';
         while (i < n && buf[i] >= '0' && buf[i] <= '9') { num = num * 10 + (buf[i] - '0'); i++; }
         if (i < n && buf[i] == ';') {
           if (num == 64) scroll_up();
           else if (num == 65) scroll_down();
+        } else if (i < n && buf[i] == '~') {
+          if (num == 1 || num == 7) { cursor_ = 0; changed = true; }
+          else if (num == 4 || num == 8) { cursor_ = input_.size(); changed = true; }
+          else if (num == 2) {  // Insert: no-op, consume
+          } else if (num == 3) {  // Delete: kill the rune under the caret
+            size_t to = rune_after(input_, cursor_);
+            input_.erase(cursor_, to - cursor_);
+            changed = true;
+          } else if (num == 5) page_up();
+          else if (num == 6) page_down();
         }
       }
       while (i < n && buf[i] != 0x1b) i++;
@@ -1659,6 +1705,20 @@ bool Ui::apply_esc_bytes() {
         if (btn == 64) scroll_up();
         else if (btn == 65) scroll_down();
         while (i < n && buf[i] != 0x1b) i++;
+      } else if (i < n && buf[i] >= '0' && buf[i] <= '9') {
+        int num = 0;
+        while (i < n && buf[i] >= '0' && buf[i] <= '9') { num = num * 10 + (buf[i] - '0'); i++; }
+        if (i < n && buf[i] == '~') {
+          if (num == 1 || num == 7) { cursor_ = 0; changed = true; }
+          else if (num == 4 || num == 8) { cursor_ = input_.size(); changed = true; }
+          else if (num == 3) {
+            size_t to = rune_after(input_, cursor_);
+            input_.erase(cursor_, to - cursor_);
+            changed = true;
+          } else if (num == 5) page_up();
+          else if (num == 6) page_down();
+        }
+        while (i < n && buf[i] != 0x1b) i++;
       } else if (i < n) {
         char p = (char)buf[i]; i++;
         if (p == 'A') scroll_up();
@@ -1667,8 +1727,9 @@ bool Ui::apply_esc_bytes() {
         else if (p == 'C') fwd();
         else if (p == 'H') { if (cursor_ != 0) { cursor_ = 0; changed = true; } }
         else if (p == 'F') { if (cursor_ != input_.size()) { cursor_ = input_.size(); changed = true; } }
-        else if (p == '5') scroll_up();
-        else if (p == '6') scroll_down();
+        else if (p == '5') page_up();
+        else if (p == '6') page_down();
+        else if (p == 'Z') { if (asking_ && ask_idx_ > 0) ask_show(ask_idx_ - 1); changed = true; }
         while (i < n && buf[i] != 0x1b) i++;
       }
     } else if (buf[i] == 0x1b && i + 1 < n && buf[i + 1] == 'O') {

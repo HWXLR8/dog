@@ -472,7 +472,6 @@ std::vector<std::string> markdown(const std::string& text, int width) {
     // Table continuation.
     if (in_table) {
       std::string tt = dog::util::trim(line);
-      if (tt.empty()) continue;  // skip blank lines within table
       if (tt.find('|') != std::string::npos) { table_data.push_back(line); continue; }
       flush_table();
       // fall through to normal processing of this line
