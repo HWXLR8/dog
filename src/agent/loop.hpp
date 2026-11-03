@@ -45,10 +45,6 @@ public:
                 const std::vector<ImagePart>* images = nullptr);
 
   void clear_context();
-  // Request cooperative cancellation of the running (or next) turn. Safe to call
-  // from another thread; the agent stops at the next checkpoint and run_turn
-  // returns false.
-  void stop();
   bool in_plan_mode() const { return plan_mode_; }
   // Plan-mode lifecycle (used by the model tools and the /plan command).
   // Idempotent; injects a system message so the model sees the state change.

@@ -66,10 +66,7 @@ public:
   // Object/array from initializer lists. Rule: the list is an object iff every
   // element is a size-2 array whose first item is a string
   // (i.e. {{"k",v},{...}}); an empty list is null; anything else is an array.
-  json(std::initializer_list<json> init, bool type_deduction = true,
-       Type manual = Type::Array)
-      : type_(Type::Null) {
-    (void)type_deduction;
+  json(std::initializer_list<json> init) : type_(Type::Null) {
     bool is_obj = (init.size() != 0);
     if (is_obj)
       for (const auto& e : init)
@@ -83,10 +80,6 @@ public:
     } else if (init.size() != 0) {
       type_ = Type::Array;
       arr_ = std::vector<json>(init.begin(), init.end());
-    } else {
-      type_ = (manual == Type::Object) ? Type::Object : Type::Null;
-      if (type_ == Type::Object) obj_;  // empty map
-      if (type_ == Type::Array) arr_;   // empty vector
     }
   }
 

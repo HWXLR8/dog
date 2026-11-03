@@ -65,7 +65,6 @@ public:
   std::vector<ImagePart> pop_pending_images();
   std::string read_input();                    // editable line; "" on EOF
   bool exit_requested() const { return exit_requested_; }
-  bool alt() const { return alt_; }  // true when the alternate screen is active
   void clear_transcript();
   void on_turn_end();  // turn is over: stop the spinner
 

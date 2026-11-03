@@ -239,12 +239,6 @@ void AgentLoop::clear_context() {
   messages_.push_back({{"role", "system"}, {"content", current_system_message()}});
 }
 
-void AgentLoop::stop() {
-  // The global flag is what the tools actually observe (they may not share this
-  // object, e.g. a subagent running its own AgentLoop).
-  interrupt_flag.store(true);
-}
-
 std::string AgentLoop::last_assistant_text() const {
   for (auto it = messages_.rbegin(); it != messages_.rend(); ++it) {
     if (it->value("role", "") == "assistant" && it->contains("content") &&

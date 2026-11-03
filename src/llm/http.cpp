@@ -151,13 +151,6 @@ int http_post(const std::string& url,
   return transfer(true, url, headers, body, &on_chunk, nullptr, nullptr, -1, err);
 }
 
-int http_get(const std::string& url,
-             const std::map<std::string, std::string>& headers,
-             std::string* body,
-             std::string* err) {
-  return transfer(false, url, headers, std::string(), nullptr, body, nullptr, 60, err);
-}
-
 int http_post_ex(const std::string& url,
                  const std::map<std::string, std::string>& headers,
                  const std::string& body,

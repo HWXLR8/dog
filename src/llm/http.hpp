@@ -14,12 +14,6 @@ int http_post(const std::string& url,
               std::function<void(const char*, size_t)> on_chunk,
               std::string* err);
 
-// Non-streaming HTTP GET. Fills body with the full response. Returns status or 0.
-int http_get(const std::string& url,
-             const std::map<std::string, std::string>& headers,
-             std::string* body,
-             std::string* err);
-
 // HTTP POST that also captures the raw response header lines (e.g. to read
 // "mcp-session-id"). Fills body_out with the full response. Returns status or 0.
 int http_post_ex(const std::string& url,
