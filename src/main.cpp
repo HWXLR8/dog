@@ -16,15 +16,19 @@
 
 namespace {
 
+// The built-in system prompt: used when SYSTEM.md can't be read and when
+// --no-system suppresses the file entirely.
+const char* kDefaultSystem = "You are a helpful assistant.";
+
 // Loads the agent's system prompt from an external file (default "SYSTEM.md").
-// Falls back to a minimal built-in prompt if the file can't be read, so the
+// Falls back to the built-in prompt if the file can't be read, so the
 // dog still starts with a usable (if sparse) instruction set.
 std::string read_system_file(const std::string& path) {
   std::ifstream f(path);
   if (!f) {
     std::cerr << "warning: could not read system prompt file '" << path
               << "'; using built-in fallback\n";
-    return "You are a minimal, practical coding agent running in a terminal on Linux.";
+    return kDefaultSystem;
   }
   std::ostringstream ss;
   ss << f.rdbuf();
@@ -44,6 +48,7 @@ void print_usage() {
             << "  (no prompt)      interactive session\n"
             << "  \"prompt\"         one-shot headless run\n"
             << "  --safe           disable all tools (no tool is run)\n"
+            << "  --no-system      skip SYSTEM.md (built-in prompt instead)\n"
             << "  -c, --config F   config file (default ~/.config/dog/dog.json)\n"
             << "  -h, --help       this help\n";
 }
@@ -111,6 +116,7 @@ int main(int argc, char** argv) {
   std::string config_path = dog::Config::default_config_path();
   std::string one_shot;
   bool safe = false;
+  bool no_system = false;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--help" || a == "-h") {
@@ -118,6 +124,8 @@ int main(int argc, char** argv) {
       return 0;
     } else if (a == "--safe") {
       safe = true;
+    } else if (a == "--no-system") {
+      no_system = true;
     } else if (a == "--config" || a == "-c") {
       if (i + 1 < argc)
         config_path = argv[++i];
@@ -167,7 +175,8 @@ int main(int argc, char** argv) {
   };
   ui.system = [&screen](const std::string& s) { screen.on_system(s); };
 
-  std::string system_prompt = read_system_file(cfg.system_file);
+  std::string system_prompt = no_system ? std::string(kDefaultSystem)
+                                        : read_system_file(cfg.system_file);
   std::string agents = read_agents_file();
   if (!agents.empty()) system_prompt += "\n\n# AGENTS.md (repository instructions)\n" + agents;
   dog::AgentLoop agent(cfg, &reg, std::move(system_prompt), std::move(ui));
