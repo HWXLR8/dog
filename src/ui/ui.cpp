@@ -599,7 +599,7 @@ void Ui::redraw() {
     for (auto& it : items_) it.lines = render_item(it.kind, it.raw, C);
   }
   std::vector<std::string> tr = content_lines();
-  // The status line (thinking spinner / plan prompt) becomes the last line of the
+  // The status line (thinking spinner) becomes the last line of the
   // transcript so it is bottom-anchored like everything else. The row just above
   // the input box (R-5) is then always left blank, so there is exactly one blank
   // line between the content and the input box in every state.
@@ -966,60 +966,6 @@ void Ui::on_images(const std::vector<ImagePart>& images) {
     std::cout << (is_tty_out() ? it.lines.front() : render::strip_ansi(it.lines.front())) << "\n";
     std::cout.flush();
   }
-}
-
-bool Ui::confirm(const std::string& plan) {
-  if (!interactive_) {
-    std::cout << "(non-interactive: plan auto-approved)\n";
-    return true;
-  }
-  std::unique_lock<std::mutex> lk(draw_mu_);
-  int C = term_cols();
-  Item it;
-  it.kind = 1;
-  it.raw = plan;
-  it.lines = render_item(1, plan, C);
-  items_.push_back(std::move(it));
-  std::string saved_input = input_;
-  size_t saved_cursor = cursor_;
-  input_.clear();
-  cursor_ = 0;
-  status_override_ = "\x1b[1m\x1b[38;5;220mapprove plan?  (y = yes, n = no)\x1b[0m";
-  redraw();
-  char ch = 'n';
-  bool got = false;
-  while (!got) {
-    int c = 0;
-    bool ok;
-    lk.unlock();  // let the spinner thread keep the screen alive while waiting
-    ok = read_one_byte(&c);
-    lk.lock();
-    if (!ok) break;
-    if (c == 'y' || c == 'Y') {
-      ch = 'y';
-      got = true;
-    } else if (c == 'n' || c == 'N') {
-      ch = 'n';
-      got = true;
-    } else if (c == '\r' || c == '\n') {
-      ch = 'y';
-      got = true;
-    } else if (c == 0x03) {
-      ch = 'n';
-      got = true;
-    }
-  }
-  bool ok = (ch == 'y');
-  status_override_.clear();
-  input_ = saved_input;
-  cursor_ = saved_cursor;
-  Item d;
-  d.kind = 3;
-  d.raw = ok ? "plan approved" : "plan rejected";
-  d.lines = render_item(3, d.raw, C);
-  items_.push_back(std::move(d));
-  redraw();
-  return ok;
 }
 
 // --- Picker / ask_user ---

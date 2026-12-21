@@ -20,74 +20,24 @@ dog::json content_or_text(const std::string& text,
 
 namespace {
 
-const char* kPlanModeRules =
-    "[Plan mode is ON] You are in PLAN MODE. Investigate using ONLY read-only tools "
-    "(read_file, glob, grep). Do NOT modify files or run state-changing commands. "
-    "Form a concrete implementation plan. When ready, call exit_plan_mode with your "
-    "plan in the \"plan\" argument. If the user rejects it, revise and call again.";
-
 const char* kSafeModeRules =
     "[Safe mode is ON] No tools are available to you and every tool call is refused. "
     "Answer from the conversation only, in plain text. Never claim to have read, "
     "written, run, or fetched anything.";
 
-dog::json enter_plan_mode_schema() {
-  dog::json params = {
-      {"type", "object"},
-      {"properties", dog::json::object()},
-      {"additionalProperties", false},
-  };
-  return {
-      {"type", "function"},
-      {"function", {
-          {"name", "enter_plan_mode"},
-          {"description",
-           "Switch into plan mode (read-only investigation). Use when the task is "
-           "complex or ambiguous and you want to plan before changing anything. "
-           "Simple tasks do not need it."},
-          {"parameters", params},
-      }},
-  };
-}
-
-dog::json exit_plan_mode_schema() {
-  dog::json params = {
-      {"type", "object"},
-      {"properties",
-       {{"plan", {{"type", "string"},
-                  {"description", "The plan to present to the user for approval. "
-                                   "Concise but concrete (markdown)."}}}}},
-      {"required", {"plan"}},
-      {"additionalProperties", false},
-  };
-  return {
-      {"type", "function"},
-      {"function", {
-          {"name", "exit_plan_mode"},
-          {"description",
-           "You are in plan mode and have finished investigating. Present your "
-           "concrete implementation plan here for user approval so you can begin "
-           "coding."},
-          {"parameters", params},
-      }},
-  };
-}
-
 }  // namespace
 
 AgentLoop::AgentLoop(Config cfg, ToolRegistry* reg, std::string system_prompt,
-                     bool start_in_plan, UiCallbacks callbacks)
+                     UiCallbacks callbacks)
     : cfg_(std::move(cfg)), reg_(reg), base_system_(std::move(system_prompt)),
       messages_(dog::json::array()), ui_(std::move(callbacks)),
-      plan_mode_(start_in_plan), safe_mode_(cfg_.safe_mode) {
+      safe_mode_(cfg_.safe_mode) {
   messages_.push_back({{"role", "system"}, {"content", current_system_message()}});
 }
 
 std::string AgentLoop::current_system_message() const {
-  std::string sys = base_system_;
-  if (safe_mode_) return sys + "\n\n" + std::string(kSafeModeRules);
-  if (plan_mode_) sys += "\n\n" + std::string(kPlanModeRules);
-  return sys;
+  if (safe_mode_) return base_system_ + "\n\n" + std::string(kSafeModeRules);
+  return base_system_;
 }
 
 void AgentLoop::sync_system_message() {
@@ -182,12 +132,7 @@ void AgentLoop::maybe_compact() {
 
 dog::json AgentLoop::tools_for_model() const {
   if (safe_mode_) return dog::json::array();
-  dog::json arr = reg_->tools_array(plan_mode_);
-  if (plan_mode_)
-    arr.push_back(exit_plan_mode_schema());
-  else
-    arr.push_back(enter_plan_mode_schema());
-  return arr;
+  return reg_->tools_array();
 }
 
 void AgentLoop::set_safe_mode(bool on) {
@@ -197,50 +142,10 @@ void AgentLoop::set_safe_mode(bool on) {
   if (ui_.system) ui_.system(on ? "safe mode ON (all tools disabled)" : "safe mode OFF");
 }
 
-void AgentLoop::enter_plan_mode() {
-  if (plan_mode_) return;
-  plan_mode_ = true;
-  sync_system_message();
-  if (ui_.system) ui_.system("plan mode ON");
-}
-
-void AgentLoop::exit_plan_mode() {
-  if (!plan_mode_) return;
-  plan_mode_ = false;
-  sync_system_message();
-  if (ui_.system) ui_.system("plan mode OFF");
-}
-
-std::string AgentLoop::do_exit_plan_mode(const ToolCall& tc) {
-  dog::json args;
-  try {
-    args = dog::json::parse(tc.args_json);
-  } catch (...) {
-    args = dog::json::object();
-  }
-  std::string plan = args.value("plan", "");
-  if (util::trim(plan).empty())
-    return "error: exit_plan_mode requires a non-empty 'plan' argument.";
-  bool approved = true;  // no confirm surface (headless) -> auto-approve
-  if (ui_.confirm) approved = ui_.confirm(plan);
-  if (approved) {
-    exit_plan_mode();
-    return "User approved. You can now start implementing the plan.";
-  }
-  return "The user rejected the plan. Revise it and call exit_plan_mode again.";
-}
-
 std::string AgentLoop::dispatch_tool(const ToolCall& tc, std::vector<ImagePart>* images) {
   if (safe_mode_)
     return "error: tools are disabled (safe mode)";
-  if (tc.name == "enter_plan_mode") {
-    enter_plan_mode();
-    return "Entered plan mode.";
-  }
-  if (tc.name == "exit_plan_mode") return do_exit_plan_mode(tc);
   if (!reg_->known(tc.name)) return "error: unknown tool: " + tc.name;
-  if (plan_mode_ && !reg_->is_read_only(tc.name))
-    return "error: tool '" + tc.name + "' is blocked in plan mode (read-only only)";
   dog::json args;
   try {
     args = dog::json::parse(tc.args_json);

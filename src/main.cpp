@@ -43,7 +43,6 @@ void print_usage() {
   std::cout << "usage: dog [options] [prompt]\n"
             << "  (no prompt)      interactive session\n"
             << "  \"prompt\"         one-shot headless run\n"
-            << "  --plan           start in plan mode\n"
             << "  --safe           disable all tools (no tool is run)\n"
             << "  -c, --config F   config file (default ~/.config/dog/dog.json)\n"
             << "  -h, --help       this help\n";
@@ -111,15 +110,12 @@ std::vector<dog::ImagePart> extract_image_attachments(std::string& text) {
 int main(int argc, char** argv) {
   std::string config_path = dog::Config::default_config_path();
   std::string one_shot;
-  bool plan = false;
   bool safe = false;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--help" || a == "-h") {
       print_usage();
       return 0;
-    } else if (a == "--plan") {
-      plan = true;
     } else if (a == "--safe") {
       safe = true;
     } else if (a == "--config" || a == "-c") {
@@ -141,7 +137,6 @@ int main(int argc, char** argv) {
   bool interactive = one_shot.empty();
   dog::Config cfg = dog::Config::load(config_path);
   cfg.safe_mode = safe;
-  if (safe) plan = false;  // safe mode supersedes plan mode
 
   // The UI owns all rendering; agent/tool/MCP output flows through it.
   dog::Ui screen(cfg, interactive);
@@ -171,12 +166,11 @@ int main(int argc, char** argv) {
     screen.on_tool_call(n, a, r);
   };
   ui.system = [&screen](const std::string& s) { screen.on_system(s); };
-  ui.confirm = [&screen](const std::string& p) { return screen.confirm(p); };
 
   std::string system_prompt = read_system_file(cfg.system_file);
   std::string agents = read_agents_file();
   if (!agents.empty()) system_prompt += "\n\n# AGENTS.md (repository instructions)\n" + agents;
-  dog::AgentLoop agent(cfg, &reg, std::move(system_prompt), plan, std::move(ui));
+  dog::AgentLoop agent(cfg, &reg, std::move(system_prompt), std::move(ui));
 
   if (!interactive) {
     std::string text = one_shot;
@@ -192,7 +186,7 @@ int main(int argc, char** argv) {
     if (t.empty()) continue;
     if (t == "/exit" || t == "/quit") break;
     if (t == "/help") {
-      screen.on_system("commands: /help  /clear  /plan  /safe  /exit");
+      screen.on_system("commands: /help  /clear  /safe  /exit");
       continue;
     }
     if (t == "/clear") {
@@ -201,16 +195,8 @@ int main(int argc, char** argv) {
       screen.on_system("context cleared");
       continue;
     }
-    if (t == "/plan") {
-      if (agent.in_plan_mode())
-        agent.exit_plan_mode();
-      else
-        agent.enter_plan_mode();
-      continue;
-    }
     if (t == "/safe") {
       bool on = !agent.in_safe_mode();
-      agent.exit_plan_mode();
       agent.set_safe_mode(on);
       screen.set_safe_mode(on);
       continue;

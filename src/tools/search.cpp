@@ -182,7 +182,7 @@ void register_search_tools(ToolRegistry& r) {
            {"path", {{"type", "string"}, {"description", "Base directory (default .)"}}}}},
          {"required", {"pattern"}},
          {"additionalProperties", false}},
-        /*read_only=*/true, do_glob);
+        do_glob);
 
   r.add("grep",
         "Search file contents for a regex pattern. Recurses directories (skips .git and "
@@ -195,7 +195,7 @@ void register_search_tools(ToolRegistry& r) {
            {"limit", {{"type", "integer"}, {"description", "Max matches (default 100)"}}}}},
          {"required", {"pattern"}},
          {"additionalProperties", false}},
-        /*read_only=*/true, do_grep);
+        do_grep);
 }
 
 }  // namespace dog

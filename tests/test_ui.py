@@ -453,25 +453,6 @@ def test_markdown_blank_line_ends_table():
         assert text.count("└") == 2, f"second table never closed:\n{text}"
 
 
-def test_confirm_prompt_still_redraws_on_resize():
-    resp = {"content": "", "delay": 0.02,
-            "tool_calls": [{"id": "t", "function": {"name": "exit_plan_mode",
-                             "arguments": {"plan": "do the thing"}}}]}
-    with DogHarness(rows=20, cols=60, model_responses=[resp, {"content": "after", "delay": 0.02}]) as h:
-        h.send("/plan")
-        h._drain(0.4)
-        h.send("go")
-        h.wait_for(r"approve plan", timeout=8)
-        before = len(h.raw_bytes())
-        import fcntl, termios, struct
-        fcntl.ioctl(h._fd, termios.TIOCSWINSZ, struct.pack("HHHH", 12, 40, 0, 0))
-        h._drain(1.5)
-        assert len(h.raw_bytes()) > before, (
-            "no redraw while the plan prompt is open: the UI is frozen"
-        )
-        h.key(ord("y"))
-
-
 def test_submit_tab_requires_enter():
     with DogHarness(rows=24, cols=60, model_responses=two_question_ask()) as h:
         h.send("go")
@@ -560,7 +541,6 @@ def main():
     run("image size line", test_image_size_line)
     run("hint on invalid submit", test_hint_shown_on_invalid_submit)
     run("blank line ends table", test_markdown_blank_line_ends_table)
-    run("confirm redraws on resize", test_confirm_prompt_still_redraws_on_resize)
     run("submit tab requires Enter", test_submit_tab_requires_enter)
     run("history nav keeps caret", test_history_nav_keeps_caret_column)
     run("Ctrl-U yank", test_ctrl_u_yanks_killed_text)

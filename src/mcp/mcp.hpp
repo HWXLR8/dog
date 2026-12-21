@@ -14,7 +14,6 @@ struct McpTool {
   std::string name;
   std::string description;
   dog::json input_schema;
-  bool read_only = false;  // from annotations.readOnlyHint
 };
 
 // A JSON-RPC 2.0 MCP client bound to one transport (stdio or streamable HTTP).

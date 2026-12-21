@@ -62,9 +62,6 @@ std::vector<McpTool> McpClient::list_tools(std::string* err) {
     mt.name = t.value("name", "");
     mt.description = t.value("description", "");
     mt.input_schema = t.value("inputSchema", dog::json::object());
-    if (t.contains("annotations") && t["annotations"].contains("readOnlyHint") &&
-        t["annotations"]["readOnlyHint"].is_boolean())
-      mt.read_only = t["annotations"]["readOnlyHint"].get<bool>();
     if (!mt.name.empty()) tools.push_back(std::move(mt));
   }
   return tools;
@@ -352,9 +349,8 @@ void McpRegistry::start(const std::vector<McpServerConfig>& servers, ToolRegistr
       if (!schema.contains("properties")) schema["properties"] = dog::json::object();
       std::string full = prefix + t.name;
       std::string desc = t.description.empty() ? ("MCP tool " + full) : t.description;
-      bool ro = t.read_only;
       std::string server_tool = t.name;
-      reg.add(full, desc, schema, ro, [raw, server_tool](const dog::json& args,
+      reg.add(full, desc, schema, [raw, server_tool](const dog::json& args,
                                                          std::vector<ImagePart>*) {
         bool is_err = false;
         std::string e;

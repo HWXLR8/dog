@@ -90,7 +90,6 @@ void register_skills_tools(ToolRegistry& r, const std::string& skills_dir) {
            {"args", {{"type", "string"}, {"description", "Optional arguments for the skill"}}}}},
          {"required", {"skill"}},
          {"additionalProperties", false}},
-        /*read_only=*/true,
         [captured = std::move(captured)](const dog::json& args, std::vector<ImagePart>*) -> std::string {
           std::string name = args.value("skill", "");
           if (name.empty()) return "error: skill is required";

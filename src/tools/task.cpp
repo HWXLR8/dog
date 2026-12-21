@@ -32,7 +32,7 @@ std::string do_task(const Config& cfg, const std::string& skills_dir,
   sub_cfg.max_turns = kSubagentMaxTurns;
 
   UiCallbacks sub_ui;  // silent: the subagent's output is captured, not streamed
-  AgentLoop sub(sub_cfg, &sub_reg, kSubagentSystem, /*start_in_plan=*/false, sub_ui);
+  AgentLoop sub(sub_cfg, &sub_reg, kSubagentSystem, sub_ui);
 
   std::string label = description.empty() ? prompt : description;
   if (log) log("task: " + util::truncate(label, 80));
@@ -61,7 +61,6 @@ void register_task_tool(ToolRegistry& r, const Config& cfg, const std::string& s
                                          "subagent"}}}}},
          {"required", {"prompt"}},
          {"additionalProperties", false}},
-        /*read_only=*/false,
         [cfg, skills_dir, log](const dog::json& args, std::vector<ImagePart>*) {
           return do_task(cfg, skills_dir, args, log);
         });

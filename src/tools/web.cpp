@@ -78,7 +78,7 @@ void register_web_tools(ToolRegistry& r) {
                           {"description", "Max body characters to return (default 30000)"}}}}},
          {"required", {"url"}},
          {"additionalProperties", false}},
-        /*read_only=*/true, do_web_fetch);
+        do_web_fetch);
 }
 
 }  // namespace dog

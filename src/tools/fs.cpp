@@ -129,7 +129,7 @@ void register_fs_tools(ToolRegistry& r) {
             {{"type", "integer"}, {"description", "Optional max number of lines"}}}}},
          {"required", {"path"}},
          {"additionalProperties", false}},
-        /*read_only=*/true, do_read_file);
+        do_read_file);
 
   r.add("write_file",
         "Create or overwrite a file with the given content. Parent directories are "
@@ -140,7 +140,7 @@ void register_fs_tools(ToolRegistry& r) {
            {"content", {{"type", "string"}, {"description", "Full file content"}}}}},
          {"required", {"path", "content"}},
          {"additionalProperties", false}},
-        /*read_only=*/false, do_write_file);
+        do_write_file);
 
   r.add("edit_file",
         "Replace an exact string in a file. Fails if old_string is not found. Use "
@@ -154,7 +154,7 @@ void register_fs_tools(ToolRegistry& r) {
             {{"type", "boolean"}, {"description", "Replace all occurrences"}}}}},
          {"required", {"path", "old_string", "new_string"}},
          {"additionalProperties", false}},
-        /*read_only=*/false, do_edit_file);
+        do_edit_file);
 }
 
 }  // namespace dog

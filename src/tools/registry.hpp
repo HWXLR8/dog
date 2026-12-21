@@ -15,18 +15,16 @@ struct ImagePart {
 };
 
 // A registry of tools. Each tool is an OpenAI function schema plus an executor.
-// `read_only` tools are the only ones allowed to run while in plan mode.
 class ToolRegistry {
 public:
   // Executors may append produced images to `images` (null allowed).
   using Executor = std::function<std::string(const dog::json&, std::vector<ImagePart>*)>;
 
   void add(std::string name, std::string description, dog::json params_schema,
-           bool read_only, Executor exec);
+           Executor exec);
 
-  // Build the OpenAI "tools" array. When read_only_only is true, only read_only
-  // tools are included (used in plan mode).
-  dog::json tools_array(bool read_only_only) const;
+  // Build the OpenAI "tools" array.
+  dog::json tools_array() const;
 
   // Execute a tool by name. Text result returned; produced images appended to
   // `images` when non-null.
@@ -34,14 +32,12 @@ public:
                        std::vector<ImagePart>* images = nullptr) const;
 
   bool known(const std::string& name) const;
-  bool is_read_only(const std::string& name) const;
 
 private:
   struct Entry {
     std::string name;
     std::string description;
     dog::json params;
-    bool read_only;
     Executor exec;
   };
   std::vector<Entry> entries_;

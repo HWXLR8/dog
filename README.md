@@ -19,7 +19,7 @@ Requires:
 ```sh
 dog                      # interactive session
 dog "fix the bug"        # one-shot (headless), exits after one turn
-dog --plan "design X"    # start in plan mode
+dog --safe             # disable all tools (nothing is run)
 dog -c myconfig.json     # use an alternate config file
 ```
 
@@ -29,7 +29,7 @@ dog -c myconfig.json     # use an alternate config file
 |---------|--------|
 | `/help`   | list commands |
 | `/clear`  | clear the conversation context |
-| `/plan`   | toggle plan mode |
+| `/safe`   | toggle safe mode (no tool runs) |
 | `/exit`   | quit (or `Ctrl-D`) |
 
 Attach images by name in a prompt: `look at @screenshot.png and describe it`.

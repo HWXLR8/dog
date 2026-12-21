@@ -40,7 +40,6 @@ public:
   void on_usage(long in, long out, long total);
   void on_status(const std::string& msg);  // set (or clear) the transient status line
   void on_images(const std::vector<ImagePart>& images);  // images the model will now see
-  bool confirm(const std::string& plan);
   // A multiple-choice question the agent asks the user, answered by a picker that
   // takes the input box's place. `opts` are the suggested answers; the user may
   // also type their own. Returns the chosen label (or the typed text). When more

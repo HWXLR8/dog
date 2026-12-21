@@ -22,7 +22,6 @@ struct UiCallbacks {
   std::function<void(const std::string&, const std::string&, const std::string&)>
       tool_call;  // (tool name, arg json, result)
   std::function<void(const std::string&)> system;  // one-line notice
-  std::function<bool(const std::string&)> confirm;  // show plan, ask y/n; true = proceed
   std::function<void()> model_start;  // a round of model generation begins
   std::function<void(const std::string&)> reasoning;  // streamed reasoning chunk
   std::function<void()> round_end;  // the model finished a round (answer or tool calls)
@@ -34,7 +33,7 @@ struct UiCallbacks {
 
 class AgentLoop {
 public:
-  AgentLoop(Config cfg, ToolRegistry* reg, std::string system_prompt, bool start_in_plan,
+  AgentLoop(Config cfg, ToolRegistry* reg, std::string system_prompt,
             UiCallbacks callbacks);
 
   // Run the loop for one user input until the model produces a final (no-tool) answer
@@ -45,14 +44,9 @@ public:
                 const std::vector<ImagePart>* images = nullptr);
 
   void clear_context();
-  bool in_plan_mode() const { return plan_mode_; }
   // Safe mode: the model is given no tools and every call is refused.
   bool in_safe_mode() const { return safe_mode_; }
   void set_safe_mode(bool on);
-  // Plan-mode lifecycle (used by the model tools and the /plan command).
-  // Idempotent; injects a system message so the model sees the state change.
-  void enter_plan_mode();
-  void exit_plan_mode();
   // The content of the most recent assistant message (empty if none). Used by the
   // `task` subagent to return its final answer.
   std::string last_assistant_text() const;
@@ -60,8 +54,7 @@ public:
 private:
   dog::json tools_for_model() const;
   std::string dispatch_tool(const ToolCall& tc, std::vector<ImagePart>* images);
-  std::string do_exit_plan_mode(const ToolCall& tc);
-  // The single leading system message (base prompt + plan-mode rules when active).
+  // The single leading system message (base prompt + safe-mode rules when active).
   std::string current_system_message() const;
   void sync_system_message();
   // If the last round's prompt exceeded the compact threshold, summarize the older
@@ -73,7 +66,6 @@ private:
   std::string base_system_;
   dog::json messages_;  // OpenAI message array
   UiCallbacks ui_;
-  bool plan_mode_;
   bool safe_mode_;
   long last_prompt_tokens_ = 0;  // most recent round's prompt_tokens (context size sent)
 };

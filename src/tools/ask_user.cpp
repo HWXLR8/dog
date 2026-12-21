@@ -42,7 +42,6 @@ void register_ask_user_tool(ToolRegistry& r, Ui& screen, bool interactive) {
         "Put related questions in one call (`questions`, up to 4); a single "
         "question can use `question`/`options` directly.",
         params,
-        /*read_only=*/true,
         [&screen, interactive](const dog::json& a, std::vector<ImagePart>*) -> std::string {
           if (!interactive)
             return "No user is available (headless run). Choose the most sensible "

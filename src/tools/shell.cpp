@@ -140,7 +140,7 @@ void register_shell_tools(ToolRegistry& r) {
             {{"type", "integer"}, {"description", "Optional timeout in ms (default 120000)"}}}}},
          {"required", {"command"}},
          {"additionalProperties", false}},
-        /*read_only=*/false, do_shell);
+        do_shell);
 }
 
 }  // namespace dog

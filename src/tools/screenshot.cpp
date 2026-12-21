@@ -67,7 +67,7 @@ void register_screenshot_tool(ToolRegistry& r) {
         {{"type", "object"},
          {"properties", dog::json::object()},
          {"additionalProperties", false}},
-        /*read_only=*/true, do_screenshot);
+        do_screenshot);
 }
 
 }  // namespace dog
