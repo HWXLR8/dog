@@ -584,8 +584,10 @@ std::string Ui::token_line_str() const {
   // Interactive bottom bar: session totals + ctx only. Per-turn numbers live
   // beside the spinner status line while a turn is in flight.
   long s_out = session_out_ + live_out_est_;
-  return token_line(true, cfg_.model, cfg_.base_url, 0, 0, session_in_, s_out,
-                    ctx_used_, cfg_.context_window, false);
+  std::string bar = token_line(true, cfg_.model, cfg_.base_url, 0, 0, session_in_, s_out,
+                               ctx_used_, cfg_.context_window, false);
+  if (!safe_) return bar;
+  return "\x1b[1m\x1b[38;5;203m SAFE \x1b[0m" + bar;
 }
 
 void Ui::redraw() {

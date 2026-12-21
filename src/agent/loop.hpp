@@ -46,6 +46,9 @@ public:
 
   void clear_context();
   bool in_plan_mode() const { return plan_mode_; }
+  // Safe mode: the model is given no tools and every call is refused.
+  bool in_safe_mode() const { return safe_mode_; }
+  void set_safe_mode(bool on);
   // Plan-mode lifecycle (used by the model tools and the /plan command).
   // Idempotent; injects a system message so the model sees the state change.
   void enter_plan_mode();
@@ -71,6 +74,7 @@ private:
   dog::json messages_;  // OpenAI message array
   UiCallbacks ui_;
   bool plan_mode_;
+  bool safe_mode_;
   long last_prompt_tokens_ = 0;  // most recent round's prompt_tokens (context size sent)
 };
 

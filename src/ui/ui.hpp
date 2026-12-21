@@ -67,6 +67,7 @@ public:
   bool exit_requested() const { return exit_requested_; }
   void clear_transcript();
   void on_turn_end();  // turn is over: stop the spinner
+  void set_safe_mode(bool on) { safe_ = on; }
 
   // Non-blocking input poll for use while agent runs in background.
   enum class PollResult { kNone, kRedraw, kCancel };
@@ -118,6 +119,7 @@ private:
 
   Config cfg_;
   bool interactive_ = false;
+  bool safe_ = false;  // tools disabled; badge on the bottom bar
   bool alt_ = false;
   bool raw_active_ = false;
   std::vector<Item> items_;

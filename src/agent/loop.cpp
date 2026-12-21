@@ -26,6 +26,11 @@ const char* kPlanModeRules =
     "Form a concrete implementation plan. When ready, call exit_plan_mode with your "
     "plan in the \"plan\" argument. If the user rejects it, revise and call again.";
 
+const char* kSafeModeRules =
+    "[Safe mode is ON] No tools are available to you and every tool call is refused. "
+    "Answer from the conversation only, in plain text. Never claim to have read, "
+    "written, run, or fetched anything.";
+
 dog::json enter_plan_mode_schema() {
   dog::json params = {
       {"type", "object"},
@@ -74,12 +79,13 @@ AgentLoop::AgentLoop(Config cfg, ToolRegistry* reg, std::string system_prompt,
                      bool start_in_plan, UiCallbacks callbacks)
     : cfg_(std::move(cfg)), reg_(reg), base_system_(std::move(system_prompt)),
       messages_(dog::json::array()), ui_(std::move(callbacks)),
-      plan_mode_(start_in_plan) {
+      plan_mode_(start_in_plan), safe_mode_(cfg_.safe_mode) {
   messages_.push_back({{"role", "system"}, {"content", current_system_message()}});
 }
 
 std::string AgentLoop::current_system_message() const {
   std::string sys = base_system_;
+  if (safe_mode_) return sys + "\n\n" + std::string(kSafeModeRules);
   if (plan_mode_) sys += "\n\n" + std::string(kPlanModeRules);
   return sys;
 }
@@ -175,12 +181,20 @@ void AgentLoop::maybe_compact() {
 }
 
 dog::json AgentLoop::tools_for_model() const {
+  if (safe_mode_) return dog::json::array();
   dog::json arr = reg_->tools_array(plan_mode_);
   if (plan_mode_)
     arr.push_back(exit_plan_mode_schema());
   else
     arr.push_back(enter_plan_mode_schema());
   return arr;
+}
+
+void AgentLoop::set_safe_mode(bool on) {
+  if (safe_mode_ == on) return;
+  safe_mode_ = on;
+  sync_system_message();
+  if (ui_.system) ui_.system(on ? "safe mode ON (all tools disabled)" : "safe mode OFF");
 }
 
 void AgentLoop::enter_plan_mode() {
@@ -217,6 +231,8 @@ std::string AgentLoop::do_exit_plan_mode(const ToolCall& tc) {
 }
 
 std::string AgentLoop::dispatch_tool(const ToolCall& tc, std::vector<ImagePart>* images) {
+  if (safe_mode_)
+    return "error: tools are disabled (safe mode)";
   if (tc.name == "enter_plan_mode") {
     enter_plan_mode();
     return "Entered plan mode.";

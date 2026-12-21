@@ -21,6 +21,7 @@ struct Config {
   double compact_threshold = 0.75;  // compact when prompt_tokens exceed this fraction of the window
   int compact_keep = 6;             // messages kept verbatim at the tail when compacting
   int max_turns = 500;
+  bool safe_mode = false;  // no tools are advertised or executed
   std::string skills_dir = "skills";
   std::string system_file = "SYSTEM.md";
   std::vector<McpServerConfig> mcp;

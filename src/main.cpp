@@ -44,6 +44,7 @@ void print_usage() {
             << "  (no prompt)      interactive session\n"
             << "  \"prompt\"         one-shot headless run\n"
             << "  --plan           start in plan mode\n"
+            << "  --safe           disable all tools (no tool is run)\n"
             << "  -c, --config F   config file (default ~/.config/dog/dog.json)\n"
             << "  -h, --help       this help\n";
 }
@@ -111,6 +112,7 @@ int main(int argc, char** argv) {
   std::string config_path = dog::Config::default_config_path();
   std::string one_shot;
   bool plan = false;
+  bool safe = false;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--help" || a == "-h") {
@@ -118,6 +120,8 @@ int main(int argc, char** argv) {
       return 0;
     } else if (a == "--plan") {
       plan = true;
+    } else if (a == "--safe") {
+      safe = true;
     } else if (a == "--config" || a == "-c") {
       if (i + 1 < argc)
         config_path = argv[++i];
@@ -136,9 +140,12 @@ int main(int argc, char** argv) {
 
   bool interactive = one_shot.empty();
   dog::Config cfg = dog::Config::load(config_path);
+  cfg.safe_mode = safe;
+  if (safe) plan = false;  // safe mode supersedes plan mode
 
   // The UI owns all rendering; agent/tool/MCP output flows through it.
   dog::Ui screen(cfg, interactive);
+  screen.set_safe_mode(safe);
   auto log = [&screen](const std::string& s) { screen.on_system(s); };
 
   dog::ToolRegistry reg;
@@ -147,7 +154,7 @@ int main(int argc, char** argv) {
   dog::register_ask_user_tool(reg, screen, interactive);
 
   dog::McpRegistry mcp;
-  mcp.start(cfg.mcp, reg, log);
+  if (!safe) mcp.start(cfg.mcp, reg, log);
 
   dog::UiCallbacks ui;
   ui.text = [&screen](const std::string& s) { screen.on_text(s); };
@@ -185,7 +192,7 @@ int main(int argc, char** argv) {
     if (t.empty()) continue;
     if (t == "/exit" || t == "/quit") break;
     if (t == "/help") {
-      screen.on_system("commands: /help  /clear  /plan  /exit");
+      screen.on_system("commands: /help  /clear  /plan  /safe  /exit");
       continue;
     }
     if (t == "/clear") {
@@ -199,6 +206,13 @@ int main(int argc, char** argv) {
         agent.exit_plan_mode();
       else
         agent.enter_plan_mode();
+      continue;
+    }
+    if (t == "/safe") {
+      bool on = !agent.in_safe_mode();
+      agent.exit_plan_mode();
+      agent.set_safe_mode(on);
+      screen.set_safe_mode(on);
       continue;
     }
     screen.user_message(t);
